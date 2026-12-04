@@ -1,0 +1,11 @@
+{
+  "title": "Portfolio Painting - Devina Kathrine",
+  "description": "Explore an artist’s painting portfolio through an animated gallery, preview artwork in custom rooms, personalize frame sizes and colors, and request custom paintings.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

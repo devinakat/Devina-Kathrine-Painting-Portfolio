@@ -1,0 +1,8 @@
+{
+  "name": "Portfolio Painting",
+  "description": "Explore an artist's painting portfolio through an animated gallery, preview artwork in custom rooms, personalize frame sizes and colors, and request custom paintings.",
+  "prompt": "Portfolio Painting",
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
