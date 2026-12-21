@@ -338,19 +338,23 @@
 .intro-art {
   background: #3f2c22;
   box-shadow: 0 24px 60px rgba(39, 32, 24, 0.28), 0 2px 5px rgba(0, 0, 0, 0.22);
+  display: inline-block;
   justify-self: center;
+  max-width: min(100%, 465px);
   padding: 10px;
   position: relative;
   transform: translateY(-2%) rotate(0.4deg);
-  width: min(100%, 465px);
+  width: fit-content;
 }
 
 .intro-art img {
-  aspect-ratio: 1.2;
   background: #d8d0c2;
   display: block;
-  object-fit: cover;
-  width: 100%;
+  height: auto;
+  max-height: min(64svh, 520px);
+  max-width: 100%;
+  object-fit: contain;
+  width: auto;
 }
 
 .eyebrow {
@@ -516,18 +520,43 @@
   width: 100%;
 }
 
+.gallery-art-slot {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  left: 50%;
+  pointer-events: none;
+  position: absolute;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+
+.photo-art-slot {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+
 .display-art {
   background: #ddd;
   box-shadow: 0 18px 45px rgba(42, 35, 25, 0.28), 0 2px 5px rgba(0, 0, 0, 0.25);
-  left: 50%;
-  max-width: 52vw;
-  min-width: 230px;
-  padding: 9px;
-  position: absolute;
-  top: 46%;
-  transform: translate(-50%, -50%);
-  transition: width 300ms ease, padding 300ms ease, background 300ms ease;
-  z-index: 3;
+  box-sizing: border-box;
+  display: inline-block;
+  max-height: 100%;
+  max-width: 100%;
+  padding: 11px;
+  pointer-events: auto;
+  position: relative;
+  transition:
+    width 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    height 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    padding 240ms ease,
+    background 240ms ease;
 }
 
 /* Aspect-matched photo room stage */
@@ -546,11 +575,12 @@
   justify-content: center;
   max-height: 100%;
   max-width: 100%;
-  overflow: hidden;
+  overflow: visible;
   position: relative;
 }
 
 .photo-room-bg {
+  border-radius: 6px;
   display: block;
   height: auto;
   max-height: calc(100svh - 148px);
@@ -561,33 +591,16 @@
   width: auto;
 }
 
-.photo-room-canvas .display-art {
-  max-width: 78%;
-  min-width: 0;
-  padding: clamp(4px, 0.8vw, 10px);
-}
-
 .canvas-living .display-art {
   box-shadow: 6px 14px 28px rgba(45, 38, 28, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12);
-  left: 53.3%;
-  top: 36.5%;
 }
 
 .canvas-coffee .display-art {
   box-shadow: 0 14px 30px rgba(14, 18, 17, 0.34), 0 2px 6px rgba(0, 0, 0, 0.22);
-  left: 50%;
-  top: 53%;
 }
 
 .canvas-bedroom .display-art {
   box-shadow: -6px 16px 34px rgba(24, 14, 9, 0.42), 0 2px 6px rgba(0, 0, 0, 0.25);
-  left: 50.2%;
-  top: 36%;
-}
-
-.canvas-custom .display-art {
-  left: 50%;
-  top: 43%;
 }
 
 .mockup-label {
@@ -605,46 +618,34 @@
 }
 
 .display-art img {
-  aspect-ratio: 1.23;
   background: #cfc6b6;
   display: block;
-  height: auto;
-  object-fit: cover;
+  height: 100%;
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
   width: 100%;
 }
 
 .display-art.frame-walnut {
   background: #4d3022;
-  padding: 11px;
 }
 .display-art.frame-oak {
   background: #b68b58;
-  padding: 11px;
 }
 .display-art.frame-black {
   background: #151515;
-  padding: 10px;
 }
 .display-art.frame-white {
   background: #f5f3ed;
-  padding: 13px;
-}
-
-.photo-room-canvas .display-art.frame-walnut,
-.photo-room-canvas .display-art.frame-oak {
-  padding: clamp(4px, 0.8vw, 10px);
-}
-.photo-room-canvas .display-art.frame-black {
-  padding: clamp(3px, 0.7vw, 9px);
-}
-.photo-room-canvas .display-art.frame-white {
-  padding: clamp(5px, 1vw, 12px);
 }
 
 .art-caption {
-  left: calc(50% + 30vh);
+  bottom: 0;
+  left: calc(100% + 18px);
   position: absolute;
-  top: 62%;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .art-caption span {
@@ -1029,22 +1030,28 @@
 }
 
 .work-image {
-  background: #ddd5c8;
+  align-items: center;
+  aspect-ratio: 1.05;
+  background: #e8e2d8;
   border: 0;
   cursor: pointer;
-  display: block;
+  display: flex;
+  justify-content: center;
   overflow: hidden;
-  padding: 0;
+  padding: 14px;
   position: relative;
   width: 100%;
 }
 
 .work-image img {
-  aspect-ratio: 1.24;
+  box-shadow: 0 8px 20px rgba(32, 26, 20, 0.16);
   display: block;
-  object-fit: cover;
+  height: auto;
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
   transition: transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
-  width: 100%;
+  width: auto;
 }
 
 .work-image > span {
@@ -1199,11 +1206,24 @@
   padding: 19px 0;
 }
 
-.selected-work img {
-  aspect-ratio: 1;
-  background: #d8d0c2;
-  object-fit: cover;
-  width: 47px;
+.selected-work-thumb {
+  align-items: center;
+  background: #e5dfd5;
+  border-radius: 3px;
+  display: flex;
+  height: 48px;
+  justify-content: center;
+  padding: 4px;
+  width: 48px;
+}
+
+.selected-work-thumb img {
+  display: block;
+  height: auto;
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  width: auto;
 }
 
 .selected-work strong {
@@ -1620,19 +1640,41 @@
   grid-template-columns: 120px 1fr;
 }
 
+.ratio-note {
+  color: var(--muted);
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.hero-thumb-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .hero-thumb {
-  aspect-ratio: 1.2;
-  background: #d8d0c2;
+  align-items: center;
+  background: #e5dfd5;
   border-radius: 6px;
+  display: flex;
+  height: 120px;
+  justify-content: center;
   overflow: hidden;
+  padding: 7px;
   width: 120px;
 }
 
 .hero-thumb img {
+  border-radius: 2px;
+  box-shadow: 0 4px 12px rgba(29, 28, 25, 0.14);
   display: block;
-  height: 100%;
-  object-fit: cover;
-  width: 100%;
+  height: auto;
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  width: auto;
 }
 
 .hero-editor-controls {
@@ -1683,9 +1725,14 @@
   grid-template-columns: 190px 1fr;
 }
 
+.new-work-upload-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .new-work-dropzone {
   align-items: center;
-  aspect-ratio: 1.1;
   background: #faf7f2;
   border: 1px dashed rgba(29, 28, 25, 0.34);
   border-radius: 8px;
@@ -1694,21 +1741,27 @@
   flex-direction: column;
   gap: 6px;
   justify-content: center;
+  min-height: 190px;
   overflow: hidden;
   padding: 14px;
   text-align: center;
 }
 
 .new-work-dropzone.has-image {
+  background: #e5dfd5;
   border-style: solid;
-  padding: 0;
+  padding: 10px;
 }
 
 .new-work-dropzone img {
+  border-radius: 3px;
+  box-shadow: 0 6px 16px rgba(29, 28, 25, 0.14);
   display: block;
-  height: 100%;
-  object-fit: cover;
-  width: 100%;
+  height: auto;
+  max-height: 220px;
+  max-width: 100%;
+  object-fit: contain;
+  width: auto;
 }
 
 .new-work-dropzone strong {
@@ -1746,23 +1799,36 @@
   border-radius: 8px;
   display: grid;
   gap: 16px;
-  grid-template-columns: 104px 1fr auto;
+  grid-template-columns: 112px 1fr auto;
   padding: 14px;
 }
 
 .admin-work-thumb-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
-.admin-work-thumb-col img {
-  aspect-ratio: 1.15;
-  background: #d8d0c2;
-  border-radius: 4px;
-  display: block;
-  object-fit: cover;
+.admin-work-thumb-frame {
+  align-items: center;
+  background: #e5dfd5;
+  border-radius: 6px;
+  display: flex;
+  justify-content: center;
+  min-height: 92px;
+  padding: 6px;
   width: 100%;
+}
+
+.admin-work-thumb-frame img {
+  border-radius: 2px;
+  box-shadow: 0 3px 10px rgba(29, 28, 25, 0.14);
+  display: block;
+  height: auto;
+  max-height: 140px;
+  max-width: 100%;
+  object-fit: contain;
+  width: auto;
 }
 
 .admin-replace-btn {
@@ -1870,9 +1936,13 @@
     padding: 84px 7vw 86px;
   }
   .intro-art {
+    max-width: min(64vw, 340px);
     order: -1;
     transform: rotate(0.4deg);
-    width: min(64vw, 340px);
+    width: fit-content;
+  }
+  .intro-art img {
+    max-height: min(44svh, 340px);
   }
   .intro-copy {
     margin: 0 auto;
@@ -1932,7 +2002,11 @@
 
   .intro-art {
     justify-self: end;
-    width: min(56vw, 240px);
+    max-width: min(62vw, 240px);
+    width: fit-content;
+  }
+  .intro-art img {
+    max-height: min(36svh, 240px);
   }
 
   .intro-copy h1 {
@@ -1993,9 +2067,9 @@
     display: none;
   }
 
-  .gallery-scene.room-gallery .display-art {
+  .gallery-art-slot {
+    max-height: 44vh;
     max-width: 74vw;
-    min-width: 180px;
     top: 42%;
   }
 

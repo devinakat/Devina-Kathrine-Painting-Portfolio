@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type SyntheticEvent,
+} from 'react'
 
 // Change this password to update the Admin Editor access code
 const ADMIN_PASSWORD = 'admin123'
@@ -124,7 +132,52 @@ function loadStoredHero(works: Artwork[]): HeroConfig {
   return { workId: fallbackId, customImage: null }
 }
 
-function readImageAsDataUrl(file: File): Promise<string> {
+interface LoadedImageResult {
+  dataUrl: string
+  width: number
+  height: number
+}
+
+function parseDimensionsRatio(sizeText: string): number | null {
+  const match = sizeText.match(/(\d+(?:[.,]\d+)?)\s*[x×X]\s*(\d+(?:[.,]\d+)?)/)
+  if (!match) return null
+  const w = parseFloat(match[1].replace(',', '.'))
+  const h = parseFloat(match[2].replace(',', '.'))
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null
+  return w / h
+}
+
+function getOrientationLabel(ratio: number | null): string {
+  if (!ratio || !Number.isFinite(ratio)) return ''
+  if (ratio > 1.06) return 'Landscape'
+  if (ratio < 0.94) return 'Portrait'
+  return 'Square'
+}
+
+function formatRatioLabel(ratio: number | null): string {
+  if (!ratio || !Number.isFinite(ratio)) return ''
+  const common: Array<[number, string]> = [
+    [1, '1:1'],
+    [4 / 3, '4:3'],
+    [3 / 4, '3:4'],
+    [5 / 4, '5:4'],
+    [4 / 5, '4:5'],
+    [3 / 2, '3:2'],
+    [2 / 3, '2:3'],
+    [16 / 9, '16:9'],
+    [9 / 16, '9:16'],
+    [100 / 140, '5:7'],
+    [140 / 100, '7:5'],
+    [100 / 120, '5:6'],
+    [120 / 100, '6:5'],
+  ]
+  for (const [val, label] of common) {
+    if (Math.abs(ratio - val) < 0.04) return label
+  }
+  return ratio >= 1 ? `${ratio.toFixed(2)}:1` : `1:${(1 / ratio).toFixed(2)}`
+}
+
+function readImageAsDataUrl(file: File): Promise<LoadedImageResult> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('Could not read the selected image file.'))
@@ -136,10 +189,13 @@ function readImageAsDataUrl(file: File): Promise<string> {
       }
       const img = new Image()
       img.onload = () => {
+        const origW = img.naturalWidth || img.width
+        const origH = img.naturalHeight || img.height
         const maxDim = 1400
-        let { width, height } = img
+        let width = origW
+        let height = origH
         if (width <= maxDim && height <= maxDim && dataUrl.length < 450_000) {
-          resolve(dataUrl)
+          resolve({ dataUrl, width: origW, height: origH })
           return
         }
         const scale = Math.min(1, maxDim / Math.max(width, height))
@@ -150,13 +206,13 @@ function readImageAsDataUrl(file: File): Promise<string> {
         canvas.height = height
         const ctx = canvas.getContext('2d')
         if (!ctx) {
-          resolve(dataUrl)
+          resolve({ dataUrl, width: origW, height: origH })
           return
         }
         ctx.drawImage(img, 0, 0, width, height)
-        resolve(canvas.toDataURL('image/jpeg', 0.86))
+        resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.86), width, height })
       }
-      img.onerror = () => resolve(dataUrl)
+      img.onerror = () => resolve({ dataUrl, width: 0, height: 0 })
       img.src = dataUrl
     }
     reader.readAsDataURL(file)
@@ -625,11 +681,48 @@ export default function App() {
   const [newImage, setNewImage] = useState<string | null>(null)
   const [isProcessingImage, setIsProcessingImage] = useState(false)
 
+  // Natural image dimensions cache (prevents cropping across all frames)
+  const [imageRatios, setImageRatios] = useState<Record<string, number>>({})
+  const artSlotRef = useRef<HTMLDivElement | null>(null)
+  const [slotSize, setSlotSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  })
+
   const timers = useRef<number[]>([])
 
   useEffect(() => {
     return () => timers.current.forEach(window.clearTimeout)
   }, [])
+
+  const recordImageRatio = useCallback((src: string, event: SyntheticEvent<HTMLImageElement>) => {
+    const img = event.currentTarget
+    if (!img.naturalWidth || !img.naturalHeight) return
+    const ratio = img.naturalWidth / img.naturalHeight
+    setImageRatios((prev) => {
+      if (prev[src] && Math.abs(prev[src] - ratio) < 0.005) return prev
+      return { ...prev, [src]: ratio }
+    })
+  }, [])
+
+  useEffect(() => {
+    const el = artSlotRef.current
+    if (!el) return
+    const update = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        setSlotSize((prev) =>
+          Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1
+            ? prev
+            : { width: rect.width, height: rect.height },
+        )
+      }
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [room, scene, studioOpen, artSize])
 
   // Persist works & hero config to localStorage
   useEffect(() => {
@@ -705,8 +798,11 @@ export default function App() {
     if (!file) return
     setIsProcessingImage(true)
     try {
-      const dataUrl = await readImageAsDataUrl(file)
-      setNewImage(dataUrl)
+      const result = await readImageAsDataUrl(file)
+      if (result.width > 0 && result.height > 0) {
+        setImageRatios((prev) => ({ ...prev, [result.dataUrl]: result.width / result.height }))
+      }
+      setNewImage(result.dataUrl)
       setStorageNotice('')
     } catch {
       setStorageNotice('Unable to load the selected image file.')
@@ -744,8 +840,11 @@ export default function App() {
     if (!file) return
     setIsProcessingImage(true)
     try {
-      const dataUrl = await readImageAsDataUrl(file)
-      handleUpdateWork(id, 'image', dataUrl)
+      const result = await readImageAsDataUrl(file)
+      if (result.width > 0 && result.height > 0) {
+        setImageRatios((prev) => ({ ...prev, [result.dataUrl]: result.width / result.height }))
+      }
+      handleUpdateWork(id, 'image', result.dataUrl)
     } catch {
       setStorageNotice('Unable to replace artwork image.')
     } finally {
@@ -767,8 +866,11 @@ export default function App() {
     if (!file) return
     setIsProcessingImage(true)
     try {
-      const dataUrl = await readImageAsDataUrl(file)
-      setHeroConfig((prev) => ({ ...prev, customImage: dataUrl }))
+      const result = await readImageAsDataUrl(file)
+      if (result.width > 0 && result.height > 0) {
+        setImageRatios((prev) => ({ ...prev, [result.dataUrl]: result.width / result.height }))
+      }
+      setHeroConfig((prev) => ({ ...prev, customImage: result.dataUrl }))
     } catch {
       setStorageNotice('Unable to upload hero painting.')
     } finally {
@@ -791,6 +893,72 @@ export default function App() {
   const selected = works[selectedWork] ?? works[0] ?? DEFAULT_WORKS[0]
   const featuredWork = works.find((w) => w.id === heroConfig.workId) ?? works[0] ?? DEFAULT_WORKS[0]
   const heroImage = heroConfig.customImage || featuredWork.image
+
+  const selectedRatio =
+    imageRatios[selected.image] ?? parseDimensionsRatio(selected.size) ?? 1.2
+  const heroRatio =
+    imageRatios[heroImage] ??
+    (heroConfig.customImage ? null : parseDimensionsRatio(featuredWork.size)) ??
+    null
+  const newImageRatio = newImage ? imageRatios[newImage] ?? parseDimensionsRatio(newSize) : null
+
+  const scaleFactor = artSize / 52
+  const baseFramePad = frame === 'white' ? 13 : frame === 'black' ? 10 : 11
+  const gallerySlotStyle = {
+    width: `min(${(artSize * 1.08).toFixed(1)}vh, 56vw)`,
+    height: `${Math.min(54, artSize * 0.92).toFixed(1)}vh`,
+  }
+  const photoSlotStyle =
+    room === 'living'
+      ? {
+          left: '53.3%',
+          top: '35.5%',
+          width: `${Math.min(50, 38 * scaleFactor).toFixed(1)}%`,
+          height: `${Math.min(42, 34 * scaleFactor).toFixed(1)}%`,
+        }
+      : room === 'bedroom'
+        ? {
+            left: '50.2%',
+            top: '35.5%',
+            width: `${Math.min(48, 36 * scaleFactor).toFixed(1)}%`,
+            height: `${Math.min(42, 34 * scaleFactor).toFixed(1)}%`,
+          }
+        : room === 'coffee'
+          ? {
+              left: '50%',
+              top: '53%',
+              width: `${Math.min(72, 56 * scaleFactor).toFixed(1)}%`,
+              height: `${Math.min(34, 28 * scaleFactor).toFixed(1)}%`,
+            }
+          : {
+              left: '50%',
+              top: '43%',
+              width: `${Math.min(64, 44 * scaleFactor).toFixed(1)}%`,
+              height: `${Math.min(54, 40 * scaleFactor).toFixed(1)}%`,
+            }
+
+  const computeFittedFrameStyle = (isPhotoRoom: boolean) => {
+    if (slotSize.width <= 0 || slotSize.height <= 0) return undefined
+    const pad = isPhotoRoom
+      ? Math.max(
+          4,
+          Math.min(
+            baseFramePad,
+            Math.round(Math.min(slotSize.width, slotSize.height) * 0.036),
+          ),
+        )
+      : baseFramePad
+    const availW = Math.max(36, slotSize.width - pad * 2)
+    const availH = Math.max(36, slotSize.height - pad * 2)
+    const boxRatio = availW / availH
+    const imgW = selectedRatio >= boxRatio ? availW : availH * selectedRatio
+    const imgH = selectedRatio >= boxRatio ? availW / selectedRatio : availH
+    return {
+      width: `${Math.round(imgW + pad * 2)}px`,
+      height: `${Math.round(imgH + pad * 2)}px`,
+      padding: `${pad}px`,
+    }
+  }
 
   const isDarkRoom =
     scene !== 'intro' && (room === 'bedroom' || room === 'coffee' || room === 'custom')
@@ -854,7 +1022,12 @@ export default function App() {
             </button>
           </div>
           <div className="intro-art" aria-hidden="true">
-            <img src={heroImage} alt="" referrerPolicy="no-referrer" />
+            <img
+              src={heroImage}
+              alt=""
+              referrerPolicy="no-referrer"
+              onLoad={(event) => recordImageRatio(heroImage, event)}
+            />
           </div>
         </div>
 
@@ -883,29 +1056,35 @@ export default function App() {
             <>
               <div className="gallery-light" />
               <div className="gallery-wall-line" />
-              <div className={`display-art frame-${frame}`} style={{ width: `${artSize}vh` }}>
-                <img
-                  src={selected.image}
-                  alt={`${selected.title}, ${selected.medium}`}
-                  referrerPolicy="no-referrer"
-                />
-                {scene === 'gallery' && !collectionOpen && !studioOpen && (
-                  <button
-                    className="room-cta"
-                    type="button"
-                    onClick={() => setCollectionOpen(true)}
-                  >
-                    <span>Explore the collection</span>
-                    <Icon name="arrow" />
-                  </button>
-                )}
-              </div>
-              {!studioOpen && (
-                <div className="art-caption">
-                  <span>{selected.title}</span>
-                  <small>{selected.year}</small>
+              <div className="gallery-art-slot" ref={artSlotRef} style={gallerySlotStyle}>
+                <div
+                  className={`display-art frame-${frame}`}
+                  style={computeFittedFrameStyle(false)}
+                >
+                  <img
+                    src={selected.image}
+                    alt={`${selected.title}, ${selected.medium}`}
+                    referrerPolicy="no-referrer"
+                    onLoad={(event) => recordImageRatio(selected.image, event)}
+                  />
+                  {!studioOpen && (
+                    <div className="art-caption">
+                      <span>{selected.title}</span>
+                      <small>{selected.year}</small>
+                    </div>
+                  )}
+                  {scene === 'gallery' && !collectionOpen && !studioOpen && (
+                    <button
+                      className="room-cta"
+                      type="button"
+                      onClick={() => setCollectionOpen(true)}
+                    >
+                      <span>Explore the collection</span>
+                      <Icon name="arrow" />
+                    </button>
+                  )}
                 </div>
-              )}
+              </div>
               <div className="bench">
                 <span />
               </div>
@@ -923,33 +1102,28 @@ export default function App() {
                   referrerPolicy="no-referrer"
                 />
               )}
-              <div
-                className={`display-art frame-${frame}`}
-                style={{
-                  width: `${
-                    room === 'living'
-                      ? Math.round(artSize * 0.64)
-                      : room === 'bedroom'
-                        ? Math.round(artSize * 0.62)
-                        : Math.round(artSize * 0.72)
-                  }%`,
-                }}
-              >
-                <img
-                  src={selected.image}
-                  alt={`${selected.title}, ${selected.medium}`}
-                  referrerPolicy="no-referrer"
-                />
-                {scene === 'gallery' && !collectionOpen && !studioOpen && (
-                  <button
-                    className="room-cta"
-                    type="button"
-                    onClick={() => setCollectionOpen(true)}
-                  >
-                    <span>Explore the collection</span>
-                    <Icon name="arrow" />
-                  </button>
-                )}
+              <div className="photo-art-slot" ref={artSlotRef} style={photoSlotStyle}>
+                <div
+                  className={`display-art frame-${frame}`}
+                  style={computeFittedFrameStyle(true)}
+                >
+                  <img
+                    src={selected.image}
+                    alt={`${selected.title}, ${selected.medium}`}
+                    referrerPolicy="no-referrer"
+                    onLoad={(event) => recordImageRatio(selected.image, event)}
+                  />
+                  {scene === 'gallery' && !collectionOpen && !studioOpen && (
+                    <button
+                      className="room-cta"
+                      type="button"
+                      onClick={() => setCollectionOpen(true)}
+                    >
+                      <span>Explore the collection</span>
+                      <Icon name="arrow" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1005,7 +1179,12 @@ export default function App() {
                 {works.map((work, index) => (
                   <article className="work-card" key={work.id}>
                     <button className="work-image" type="button" onClick={() => openStudio(index)}>
-                      <img src={work.image} alt={work.title} referrerPolicy="no-referrer" />
+                      <img
+                        src={work.image}
+                        alt={work.title}
+                        referrerPolicy="no-referrer"
+                        onLoad={(event) => recordImageRatio(work.image, event)}
+                      />
                       <span>
                         View in a room <Icon name="arrow" size={15} />
                       </span>
@@ -1057,7 +1236,14 @@ export default function App() {
 
           <div className="studio-scroll">
             <div className="selected-work">
-              <img src={selected.image} alt="" referrerPolicy="no-referrer" />
+              <div className="selected-work-thumb">
+                <img
+                  src={selected.image}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onLoad={(event) => recordImageRatio(selected.image, event)}
+                />
+              </div>
               <div>
                 <strong>{selected.title}</strong>
                 <span>{selected.size}</span>
@@ -1255,8 +1441,20 @@ export default function App() {
                     <span>Displayed on home screen</span>
                   </div>
                   <div className="hero-editor-row">
-                    <div className="hero-thumb">
-                      <img src={heroImage} alt="Featured hero" referrerPolicy="no-referrer" />
+                    <div className="hero-thumb-col">
+                      <div className="hero-thumb">
+                        <img
+                          src={heroImage}
+                          alt="Featured hero"
+                          referrerPolicy="no-referrer"
+                          onLoad={(event) => recordImageRatio(heroImage, event)}
+                        />
+                      </div>
+                      {heroRatio && (
+                        <small className="ratio-note">
+                          {getOrientationLabel(heroRatio)} · {formatRatioLabel(heroRatio)}
+                        </small>
+                      )}
                     </div>
                     <div className="hero-editor-controls">
                       <label className="admin-field">
@@ -1309,22 +1507,33 @@ export default function App() {
                     <span>Uploads save automatically</span>
                   </div>
                   <form className="new-work-form" onSubmit={handleAddWork}>
-                    <label className={`new-work-dropzone ${newImage ? 'has-image' : ''}`}>
-                      {newImage ? (
-                        <img src={newImage} alt="New upload preview" />
-                      ) : (
-                        <>
-                          <Icon name="upload" size={18} />
-                          <strong>Choose painting image</strong>
-                          <small>JPG, PNG, or WebP</small>
-                        </>
+                    <div className="new-work-upload-col">
+                      <label className={`new-work-dropzone ${newImage ? 'has-image' : ''}`}>
+                        {newImage ? (
+                          <img
+                            src={newImage}
+                            alt="New upload preview"
+                            onLoad={(event) => recordImageRatio(newImage, event)}
+                          />
+                        ) : (
+                          <>
+                            <Icon name="upload" size={18} />
+                            <strong>Choose painting image</strong>
+                            <small>JPG, PNG, or WebP</small>
+                          </>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleNewImageUpload}
+                        />
+                      </label>
+                      {newImage && newImageRatio && (
+                        <small className="ratio-note">
+                          {getOrientationLabel(newImageRatio)} · {formatRatioLabel(newImageRatio)}
+                        </small>
                       )}
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={handleNewImageUpload}
-                      />
-                    </label>
+                    </div>
                     <div className="new-work-fields">
                       <label className="admin-field">
                         <span>Title</span>
@@ -1385,10 +1594,23 @@ export default function App() {
                   <div className="admin-works-list">
                     {works.map((work, index) => {
                       const isHero = !heroConfig.customImage && heroConfig.workId === work.id
+                      const workRatio = imageRatios[work.image] ?? parseDimensionsRatio(work.size)
                       return (
                         <article className="admin-work-item" key={work.id}>
                           <div className="admin-work-thumb-col">
-                            <img src={work.image} alt={work.title} referrerPolicy="no-referrer" />
+                            <div className="admin-work-thumb-frame">
+                              <img
+                                src={work.image}
+                                alt={work.title}
+                                referrerPolicy="no-referrer"
+                                onLoad={(event) => recordImageRatio(work.image, event)}
+                              />
+                            </div>
+                            {workRatio && (
+                              <small className="ratio-note">
+                                {getOrientationLabel(workRatio)} · {formatRatioLabel(workRatio)}
+                              </small>
+                            )}
                             <label className="admin-replace-btn">
                               <Icon name="upload" size={13} />
                               <span>Replace</span>
